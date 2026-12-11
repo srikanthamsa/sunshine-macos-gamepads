@@ -45,7 +45,7 @@ struct GamepadState {
   std::uint32_t button_flags{};
   std::uint8_t lt{};
   std::uint8_t rt{};
-  /// Sticks are -32768..32767 with positive Y down, which matches OJD already.
+  /// Sticks are -32768..32767 with positive Y down in Sunshine/Moonlight.
   std::int16_t lx{};
   std::int16_t ly{};
   std::int16_t rx{};

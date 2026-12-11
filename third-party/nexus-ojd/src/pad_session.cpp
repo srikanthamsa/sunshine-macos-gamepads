@@ -185,6 +185,9 @@ void PadSession::run() {
 
       const auto now = std::chrono::steady_clock::now();
       if (has_pending_) {
+        if (now - last_send < frame_period) {
+          continue;
+        }
         state = pending_;
         has_pending_ = false;
         full = needs_full_frame_;

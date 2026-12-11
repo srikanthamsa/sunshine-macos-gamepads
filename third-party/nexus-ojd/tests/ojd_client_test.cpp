@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -346,8 +347,7 @@ void test_axis_scaling() {
     if (axis.axis == Axis::left_stick_y) left_y = axis.value;
   }
   check_eq(left_x, -1.0, "int16 min maps to -1.0 on X");
-  // OJD's Y is inverted relative to Moonlight: ly=+32767 is "down" in Moonlight,
-  // and must reach OJD as a negative LeftStickY.
+  // Moonlight stick-down is transformed to OJD's opposite Y convention.
   check(left_y < -0.999 && left_y >= -1.0, "Moonlight stick-down maps to negative OJD Y");
 
   GamepadState up;
@@ -363,6 +363,32 @@ void test_axis_scaling() {
   const auto neutral = full_frame(centered);
   for (const auto &axis : neutral.axes) {
     check_eq(axis.value, 0.0, std::string("centred axis is 0: ") + std::string(to_string(axis.axis)));
+  }
+}
+
+void test_stick_circle_uses_full_range() {
+  const std::int16_t diagonal = 23170;
+  const std::int16_t cardinal = 32767;
+  const GamepadState states[] = {
+      {.lx = cardinal, .ly = 0},
+      {.lx = 0, .ly = cardinal},
+      {.lx = -cardinal, .ly = 0},
+      {.lx = 0, .ly = -cardinal},
+      {.lx = diagonal, .ly = diagonal},
+      {.lx = -diagonal, .ly = -diagonal},
+  };
+
+  for (const auto &state : states) {
+    const auto frame = full_frame(state);
+    double lx = 0;
+    double ly = 0;
+    for (const auto &axis : frame.axes) {
+      if (axis.axis == Axis::left_stick_x) lx = axis.value;
+      if (axis.axis == Axis::left_stick_y) ly = axis.value;
+    }
+    const double magnitude = std::sqrt(lx * lx + ly * ly);
+    check(magnitude >= 0.999 && magnitude <= 1.001,
+          "stick cardinal and diagonal positions reach the unit circle");
   }
 }
 
@@ -394,7 +420,7 @@ void test_diff_frame_keeps_held_buttons() {
   const auto frame = diff_frame(previous, current);
   // OJD frames are absolute, so a held button must still be listed or it drops.
   check_eq(frame.buttons.size(), std::size_t{1}, "held button re-sent");
-  check_eq(frame.axes.size(), std::size_t{0}, "unchanged axes omitted");
+  check_eq(frame.axes.size(), std::size_t{6}, "held axes re-sent");
 }
 
 void test_diff_frame_reports_changes() {
@@ -769,6 +795,7 @@ int main() {
   RUN(test_dpad_frame_json);
   RUN(test_all_buttons_map);
   RUN(test_axis_scaling);
+  RUN(test_stick_circle_uses_full_range);
   RUN(test_trigger_scaling);
   RUN(test_diff_frame_keeps_held_buttons);
   RUN(test_diff_frame_reports_changes);

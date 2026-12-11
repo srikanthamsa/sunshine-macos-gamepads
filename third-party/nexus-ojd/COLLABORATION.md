@@ -67,8 +67,9 @@ cleanly on teardown.
 2. **Face buttons are positional.** Sunshine/Moonlight's `A` becomes OJD's
    `South`. On an Xbox pad they coincide; a DualSense label would not. Mapping by
    position is deliberate.
-3. **Axis conventions already match.** Both use int16 sticks with positive Y
-   down, so only scaling differs. There is no Y flip.
+3. **Axis conventions differ at the wire mapping.** Both use int16 sticks,
+   but the Y values are transformed by position. Diff frames re-send every axis
+   because omitted axes become neutral in OJD.
 4. **`apiVersion` is alpha.** OJD is at `openjoystickdriver/v1alpha2` and the
    docs state an alpha "can change without a compatibility promise". All protocol
    strings live in `protocol.hpp`; an upstream bump should be one file.
