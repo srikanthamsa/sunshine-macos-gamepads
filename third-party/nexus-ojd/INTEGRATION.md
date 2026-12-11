@@ -49,7 +49,8 @@ int alloc_gamepad(input_t &input, const gamepad_id_t &id,
 #if defined(__APPLE__)
   if (nexus::ojd::sunshine::global_bridge().availability() ==
       nexus::ojd::sunshine::Availability::ready) {
-    if (nexus::ojd::sunshine::alloc_gamepad(id.globalIndex) == 0) {
+    if (nexus::ojd::sunshine::alloc_gamepad(
+            id.globalIndex, ojd_rumble_handler(feedback_queue, id.clientRelativeIndex)) == 0) {
       return 0;
     }
   }
@@ -75,8 +76,10 @@ void gamepad_update(input_t &input, int nr, const gamepad_state_t &gamepad_state
 }
 ```
 
-`rebind_gamepad` needs no change: OJD pads are created on demand and rebound by
-their slot number.
+`rebind_gamepad` must update the OJD rumble route as well as recognize the
+existing OJD slot. The route captures the current feedback queue and
+`clientRelativeIndex`; this ensures rumble after a client rebind goes to the
+new session rather than the old queue.
 
 ## 4. Configure the endpoint
 

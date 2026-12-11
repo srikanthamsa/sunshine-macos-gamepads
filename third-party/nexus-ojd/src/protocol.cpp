@@ -29,8 +29,8 @@ std::string_view to_string(Persona persona) noexcept {
   switch (persona) {
     case Persona::generic:
       return "Generic";
-    case Persona::sdl_compatible:
-      return "SDLCompatible";
+    case Persona::game_controller_compatible:
+      return "GameControllerCompatible";
   }
   return "Generic";
 }

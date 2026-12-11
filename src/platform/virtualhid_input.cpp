@@ -1116,6 +1116,34 @@ namespace platf {
 
   namespace {
 
+#if defined(__APPLE__)
+    /**
+     * @brief Create a callback that forwards OJD rumble to a Sunshine client.
+     *
+     * @param feedback_queue Client feedback queue.
+     * @param client_relative_index Controller index understood by Moonlight.
+     * @return Handler that raises main and trigger rumble events.
+     */
+    nexus::ojd::sunshine::RumbleHandler ojd_rumble_handler(
+        feedback_queue_t feedback_queue, std::uint16_t client_relative_index) {
+      return [feedback_queue = std::move(feedback_queue), client_relative_index](
+                 const nexus::ojd::RumbleCommand &command) {
+        if (!feedback_queue) {
+          return;
+        }
+
+        const std::uint16_t low_frequency = command.set ? command.low_frequency : 0;
+        const std::uint16_t high_frequency = command.set ? command.high_frequency : 0;
+        const std::uint16_t left_trigger = command.set ? command.left_trigger : 0;
+        const std::uint16_t right_trigger = command.set ? command.right_trigger : 0;
+        feedback_queue->raise(gamepad_feedback_msg_t::make_rumble(
+            client_relative_index, low_frequency, high_frequency));
+        feedback_queue->raise(gamepad_feedback_msg_t::make_rumble_triggers(
+            client_relative_index, left_trigger, right_trigger));
+      };
+    }
+#endif
+
     /**
      * @brief Per-client libvirtualhid devices.
      */
@@ -1212,7 +1240,8 @@ namespace platf {
 
     if (nexus::ojd::sunshine::global_bridge().availability() ==
         nexus::ojd::sunshine::Availability::ready) {
-      if (nexus::ojd::sunshine::alloc_gamepad(id.globalIndex) == 0) {
+      if (nexus::ojd::sunshine::alloc_gamepad(
+              id.globalIndex, ojd_rumble_handler(feedback_queue, id.clientRelativeIndex)) == 0) {
         BOOST_LOG(info) << "Gamepad "sv << id.globalIndex << " uses the OpenJoystickDriver backend"sv;
         return 0;
       }
@@ -1222,6 +1251,12 @@ namespace platf {
   }
 
   int rebind_gamepad(input_t &input, const gamepad_id_t &id, feedback_queue_t feedback_queue) {
+#if defined(__APPLE__)
+    if (nexus::ojd::sunshine::rebind_gamepad(
+            id.globalIndex, ojd_rumble_handler(feedback_queue, id.clientRelativeIndex))) {
+      return 0;
+    }
+#endif
     return virtualhid::rebind_gamepad(virtualhid::get_input_context(input), id, std::move(feedback_queue));
   }
 

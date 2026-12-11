@@ -33,6 +33,8 @@ ConnectResult PadSession::start() {
       return {};
     }
     stop_requested_ = false;
+    rumble_paused_ = false;
+    rumble_reading_ = false;
     needs_full_frame_ = true;
     published_ = GamepadState{};
   }
@@ -77,6 +79,18 @@ bool PadSession::reconnect_locked() {
     }
   }
 
+  {
+    std::unique_lock lock(mutex_);
+    rumble_paused_ = true;
+    wake_.notify_all();
+    wake_.wait(lock, [this]() { return !rumble_reading_ || stop_requested_; });
+    if (stop_requested_) {
+      last_error_ = ConnectError::io_failed;
+      running_ = false;
+      return false;
+    }
+  }
+
   client_.disconnect();
 
   auto backoff = config_.reconnect_initial;
@@ -102,8 +116,10 @@ bool PadSession::reconnect_locked() {
       ++reconnect_count_;
       last_error_ = ConnectError::none;
       running_ = true;
+      rumble_paused_ = false;
       has_pending_ = false;
       published_ = GamepadState{};
+      wake_.notify_all();
       return true;
     }
 
@@ -127,20 +143,23 @@ bool PadSession::reconnect_locked() {
 
 void PadSession::read_rumble() {
   while (true) {
-    {
-      std::lock_guard lock(mutex_);
-      if (stop_requested_) {
-        break;
-      }
+    std::unique_lock lock(mutex_);
+    wake_.wait(lock, [this]() { return stop_requested_ || !rumble_paused_; });
+    if (stop_requested_) {
+      break;
     }
+    rumble_reading_ = true;
+    lock.unlock();
 
     const auto command = client_.wait_for_rumble(std::chrono::milliseconds(100));
-    if (!command) {
-      continue;
-    }
-    if (config_.on_rumble) {
+    if (command && config_.on_rumble) {
       config_.on_rumble(slot_, *command);
     }
+
+    lock.lock();
+    rumble_reading_ = false;
+    lock.unlock();
+    wake_.notify_all();
   }
 }
 
@@ -185,6 +204,9 @@ void PadSession::run() {
 
       const auto now = std::chrono::steady_clock::now();
       if (has_pending_) {
+        if (now - last_send < frame_period) {
+          continue;
+        }
         state = pending_;
         has_pending_ = false;
         full = needs_full_frame_;
@@ -222,7 +244,6 @@ void PadSession::run() {
     }
   }
 
-  client_.disconnect();
   std::lock_guard lock(mutex_);
   running_ = false;
 }
@@ -233,13 +254,11 @@ void PadSession::stop() {
     stop_requested_ = true;
   }
   wake_.notify_all();
-  if (thread_.joinable()) {
-    thread_.join();
-  }
-  // Join the reader before closing the socket: it owns the read side, and
-  // disconnect() also reads a Drained reply.
   if (rumble_thread_.joinable()) {
     rumble_thread_.join();
+  }
+  if (thread_.joinable()) {
+    thread_.join();
   }
   client_.disconnect();
   std::lock_guard lock(mutex_);

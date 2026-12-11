@@ -13,6 +13,10 @@ First fork release. Adds virtual gamepad support on macOS.
   state to OJD's local endpoint, which creates real HID gamepads using an Apple
   entitlement this build cannot hold itself. Between 1 and 4 virtual gamepads
   are supported, which is OJD's per-client limit.
+- `GameControllerCompatible` persona for the virtual gamepads, with corrected
+  axis mapping and complete stick frames so held axes do not reset to neutral.
+- **Rumble forwarding.** OJD main-motor, trigger-motor, and stop commands are
+  routed to the matching Sunshine client's feedback queue.
 - Two configuration options: `ojd_socket_path` and `ojd_token`. Both are
   required; leaving either empty keeps the backend inert and behaviour identical
   to upstream.
@@ -36,15 +40,15 @@ First fork release. Adds virtual gamepad support on macOS.
 
 ### Known issues
 
-- **Rumble is not wired up.** The client parses OJD's `RumbleCommand`, but
-  Sunshine's feedback queues are per-session while these pads are process-global.
-  Routing rumble today would send one player's rumble to another. Needs session
-  identity plumbed through the platform input entry points.
 - Four *concurrent* Moonlight clients have not been exercised. Single-client
   streaming with a controller is verified end to end.
 - No motion, touchpad, or battery support; Sunshine's controller arrival metadata
   is not forwarded to OJD.
-- OJD is alpha software and its endpoint `apiVersion` is not yet stable.
+- Compatibility is limited to OJD `0.6.0-alpha.2` and endpoint API
+  `openjoystickdriver/v1alpha2`. OJD 0.7.0+ uses `v1alpha5` and needs a protocol
+  update in this fork.
+- Rumble forwarding has fake-endpoint regression coverage; full Sunshine/OJD
+  hardware validation is still needed.
 
 ### Security
 
@@ -53,6 +57,6 @@ First fork release. Adds virtual gamepad support on macOS.
 
 ### Upstream compatibility
 
-Nine files touched, ~150 lines. The libvirtualhid path, ViGEmBus path, and
+The OJD path is opt-in. The libvirtualhid path, ViGEmBus path, and
 `gamepad_driver` policy are unchanged, so an unconfigured build behaves exactly
 like upstream.

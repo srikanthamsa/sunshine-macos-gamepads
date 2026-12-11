@@ -53,7 +53,7 @@ struct FeedConfig {
   /// Token name, as given to `ojd access grant`.
   std::string token_name;
   /// Which virtual pad identity to present.
-  Persona persona = Persona::sdl_compatible;
+  Persona persona = Persona::game_controller_compatible;
   /// Per-operation socket timeout.
   std::chrono::milliseconds io_timeout{5000};
 };

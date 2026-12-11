@@ -1,7 +1,6 @@
 #include "nexus/ojd/state_mapping.hpp"
 
 #include <array>
-#include <cmath>
 #include <vector>
 
 namespace nexus::ojd {
@@ -81,13 +80,6 @@ double trigger_to_unit(std::uint8_t value, const MapOptions &options) {
   return static_cast<double>(value) / 255.0;
 }
 
-bool nearly_equal(double left, double right) noexcept {
-  // Stick quantisation is 1/32768, so this tolerance only ignores true no-ops.
-  return std::fabs(left - right) < 0.0005;
-}
-
-/// OJD's stick Y is inverted relative to Moonlight's: Moonlight says negative
-/// for up, OJD produces HID Y = positive for up. Negate so "stick up" stays up.
 double y_axis(std::int16_t value) noexcept {
   return -detail::stick_to_unit(value);
 }
@@ -125,7 +117,7 @@ Frame full_frame(const GamepadState &state, const MapOptions &options) {
   return frame;
 }
 
-Frame diff_frame(const GamepadState &previous, const GamepadState &current,
+Frame diff_frame(const GamepadState &, const GamepadState &current,
                  const MapOptions &options) {
   Frame frame;
 
@@ -134,22 +126,16 @@ Frame diff_frame(const GamepadState &previous, const GamepadState &current,
   frame.buttons = buttons_for(current.button_flags);
   frame.dpad = dpad_for(current.button_flags);
 
-  const auto push_axis = [&frame, &options](Axis axis, double before, double after) {
-    if (options.full_frames || !nearly_equal(before, after)) {
-      frame.axes.push_back({axis, after});
-    }
+  // OJD frames are absolute: omitted axes become neutral. Re-send every axis,
+  // not only changed axes, so a held stick or trigger remains at its position.
+  frame.axes = {
+      {Axis::left_stick_x, detail::stick_to_unit(current.lx)},
+      {Axis::left_stick_y, y_axis(current.ly)},
+      {Axis::right_stick_x, detail::stick_to_unit(current.rx)},
+      {Axis::right_stick_y, y_axis(current.ry)},
+      {Axis::left_trigger, trigger_to_unit(current.lt, options)},
+      {Axis::right_trigger, trigger_to_unit(current.rt, options)},
   };
-
-  push_axis(Axis::left_stick_x, detail::stick_to_unit(previous.lx),
-            detail::stick_to_unit(current.lx));
-  push_axis(Axis::left_stick_y, y_axis(previous.ly), y_axis(current.ly));
-  push_axis(Axis::right_stick_x, detail::stick_to_unit(previous.rx),
-            detail::stick_to_unit(current.rx));
-  push_axis(Axis::right_stick_y, y_axis(previous.ry), y_axis(current.ry));
-  push_axis(Axis::left_trigger, trigger_to_unit(previous.lt, options),
-            trigger_to_unit(current.lt, options));
-  push_axis(Axis::right_trigger, trigger_to_unit(previous.rt, options),
-            trigger_to_unit(current.rt, options));
 
   return frame;
 }

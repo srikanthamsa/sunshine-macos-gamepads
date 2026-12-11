@@ -80,7 +80,7 @@ int main(int argc, char **argv) {
   config.socket_path = argv[1];
   config.token = argv[2];
   config.token_name = "probe";
-  config.persona = Persona::sdl_compatible;
+  config.persona = Persona::game_controller_compatible;
   config.max_fps = 60;
   config.max_pads = 4;
   config.on_rumble = [](int slot, const RumbleCommand &command) {

@@ -67,8 +67,9 @@ cleanly on teardown.
 2. **Face buttons are positional.** Sunshine/Moonlight's `A` becomes OJD's
    `South`. On an Xbox pad they coincide; a DualSense label would not. Mapping by
    position is deliberate.
-3. **Axis conventions already match.** Both use int16 sticks with positive Y
-   down, so only scaling differs. There is no Y flip.
+3. **Axis conventions differ at the wire mapping.** Both use int16 sticks,
+   but the Y values are transformed by position. Diff frames re-send every axis
+   because omitted axes become neutral in OJD.
 4. **`apiVersion` is alpha.** OJD is at `openjoystickdriver/v1alpha2` and the
    docs state an alpha "can change without a compatibility promise". All protocol
    strings live in `protocol.hpp`; an upstream bump should be one file.
@@ -105,28 +106,28 @@ as `FeedSession`, as a `RumbleCommand` line:
 ```
 
 `PadSession` runs a reader thread for these and calls `SessionConfig::on_rumble`
-with the slot. `sunshine_adapter.cpp` raises
-`platf::gamepad_feedback_msg_t::make_rumble` onto Sunshine's feedback queue,
-which is the same path a physical controller uses, so rumble returns to the
-Moonlight client with no extra protocol work.
+with the slot. The Sunshine adapter keeps a per-slot route to the feedback queue
+and client-relative gamepad index supplied at allocation; rebinding replaces
+that route, and freeing the pad removes it. It raises both main-motor and
+trigger-motor feedback messages onto Sunshine's normal queue, returning rumble
+to the correct Moonlight client and controller.
 
-Intensities are 0..65535 on both sides, so there is no rescaling. `StopRumble`,
-and a `SetRumble` with both main motors at zero, are forwarded as a zero rumble
-so the motors stop.
+Intensities are 0..65535 on both sides, so there is no rescaling. `StopRumble`
+is forwarded as zero intensity for all four motors so they stop.
 
 **Getting a game to produce rumble at all** depends on the game, not on this
 bridge: macOS delivers rumble to the virtual pad only when the application writes
 a HID output report. Two practical notes from testing:
 
 - A HID output report must include the report-ID byte in the buffer. For the
-  `SDLCompatible` persona that means a **13-byte** buffer for report ID 9, not 12.
+  `GameControllerCompatible` persona that means a **13-byte** buffer for report ID 9, not 12.
   Passing 12 bytes returns `kIOReturnBadArgument`.
 - The `Generic` persona's format is input-only (`output_elements=0`), so rumble
-  cannot work there. Use `SDLCompatible`.
+  cannot work there. Use `GameControllerCompatible`.
 
 ## Test status
 
-`tests/ojd_client_test.cpp` — 30 checks, all passing:
+`tests/ojd_client_test.cpp` — unit suite, all passing:
 
 - SHA-256 and HMAC-SHA256 against RFC 6234 / RFC 4231 vectors
 - Message rendering, JSON escaping, locale-independent number formatting

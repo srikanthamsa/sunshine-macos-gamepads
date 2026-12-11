@@ -96,7 +96,7 @@ int main(int argc, char **argv) {
   config.socket_path = argv[1];
   config.token = argv[2];
   config.token_name = "sunshine";
-  config.persona = Persona::sdl_compatible;
+  config.persona = Persona::game_controller_compatible;
   config.max_fps = 60;
 
   PadPool pool(config);

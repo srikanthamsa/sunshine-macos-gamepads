@@ -270,6 +270,11 @@ std::optional<RumbleCommand> FeedClient::wait_for_rumble(std::chrono::millisecon
     return std::nullopt;
   }
 
+  if (read_buffer_.find('\n') != std::string::npos) {
+    const auto reply = read_reply();
+    return reply ? parse_rumble_command(*reply) : std::nullopt;
+  }
+
   // Use select() rather than SO_RCVTIMEO: the send path also uses this socket,
   // and a receive timeout would apply to writes as well.
   fd_set readable;
