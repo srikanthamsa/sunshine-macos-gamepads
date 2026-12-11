@@ -30,6 +30,7 @@ std::string_view to_string(Persona persona) noexcept {
     case Persona::generic:
       return "Generic";
     case Persona::sdl_compatible:
+      //return "SDLCompatible";
       return "SDLCompatible";
   }
   return "Generic";
