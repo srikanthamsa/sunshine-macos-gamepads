@@ -175,7 +175,7 @@ void test_number_rendering_edge_cases() {
 void test_keepalive_and_drain() {
   check(build_keepalive().find("\"kind\":\"KeepAlive\"") != std::string::npos, "keepalive kind");
   check(build_drain().find("\"kind\":\"Drain\"") != std::string::npos, "drain kind");
-  check(build_feed_request(Persona::sdl_compatible).find("\"as\":\"SDLCompatible\"") !=
+  check(build_feed_request(Persona::game_controller_compatible).find("\"as\":\"GameControllerCompatible\"") !=
             std::string::npos,
         "feed request persona");
   check(build_feed_request(Persona::generic).find("\"as\":\"Generic\"") != std::string::npos,
@@ -547,7 +547,7 @@ class FakeEndpoint {
     }
 
     send_line(fd,
-              R"({"apiVersion":"openjoystickdriver/v1alpha2","kind":"FeedSession","as":"SDLCompatible"})");
+              R"({"apiVersion":"openjoystickdriver/v1alpha2","kind":"FeedSession","as":"GameControllerCompatible"})");
 
     while (!stop_) {
       const std::string line = read_line(fd);
@@ -643,7 +643,7 @@ void test_handshake_success() {
   config.socket_path = endpoint.path();
   config.token = "ojd_test_token";
   config.token_name = "driver";
-  config.persona = Persona::sdl_compatible;
+  config.persona = Persona::game_controller_compatible;
 
   const auto result = client.connect(config);
   check(result.ok(), std::string("handshake succeeds: ") + std::string(to_string(result.error)));
@@ -651,7 +651,7 @@ void test_handshake_success() {
   check(endpoint.hello_.find("\"kind\":\"Hello\"") != std::string::npos, "server saw Hello");
   check(endpoint.hello_.find("ojd_test_token") == std::string::npos,
         "token never leaves the client");
-  check(endpoint.feed_request_.find("SDLCompatible") != std::string::npos,
+  check(endpoint.feed_request_.find("GameControllerCompatible") != std::string::npos,
         "feed request carried persona");
 
   Frame frame;

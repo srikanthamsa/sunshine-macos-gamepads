@@ -119,10 +119,10 @@ bridge: macOS delivers rumble to the virtual pad only when the application write
 a HID output report. Two practical notes from testing:
 
 - A HID output report must include the report-ID byte in the buffer. For the
-  `SDLCompatible` persona that means a **13-byte** buffer for report ID 9, not 12.
+  `GameControllerCompatible` persona that means a **13-byte** buffer for report ID 9, not 12.
   Passing 12 bytes returns `kIOReturnBadArgument`.
 - The `Generic` persona's format is input-only (`output_elements=0`), so rumble
-  cannot work there. Use `SDLCompatible`.
+  cannot work there. Use `GameControllerCompatible`.
 
 ## Test status
 

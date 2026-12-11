@@ -28,8 +28,10 @@ inline constexpr std::string_view kApiVersion{"openjoystickdriver/v1alpha2"};
 enum class Persona {
   /// A plain HID gamepad.
   generic,
-  /// An Xbox Adaptive Controller identity: what SDL and Steam read reliably.
-  sdl_compatible,
+  /// A Game Controller-compatible Xbox-style identity for Apple frameworks.
+  game_controller_compatible,
+  /// Backward-compatible name for game_controller_compatible.
+  sdl_compatible = game_controller_compatible,
 };
 
 [[nodiscard]] std::string_view to_string(Persona persona) noexcept;
@@ -111,7 +113,7 @@ void append_json_string(std::string &out, std::string_view text);
 /// {"apiVersion":...,"kind":"Hello","scopes":["Control"]} for a signature grant.
 [[nodiscard]] std::string build_hello_signature_grant();
 
-/// {"apiVersion":...,"kind":"FeedRequest","as":"SDLCompatible"}
+/// {"apiVersion":...,"kind":"FeedRequest","as":"GameControllerCompatible"}
 [[nodiscard]] std::string build_feed_request(Persona persona);
 
 /// {"apiVersion":...,"kind":"Frame",...}

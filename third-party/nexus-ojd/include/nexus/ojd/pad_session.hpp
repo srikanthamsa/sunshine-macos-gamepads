@@ -27,7 +27,7 @@ struct SessionConfig {
   std::string socket_path;
   std::string token;
   std::string token_name;
-  Persona persona = Persona::sdl_compatible;
+  Persona persona = Persona::game_controller_compatible;
   /// Maximum frames per second published to OJD for one pad.
   int max_fps = 120;
   /// Send KeepAlive when no frame has been published for this long. Must stay

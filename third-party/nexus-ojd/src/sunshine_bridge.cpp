@@ -67,7 +67,7 @@ void GamepadBridge::ensure_pool_locked() {
   config.socket_path = socket_path_;
   config.token = token_;
   config.token_name = token_name_;
-  config.persona = Persona::sdl_compatible;
+  config.persona = Persona::game_controller_compatible;
   // OJD plays a frame for at least 8 ms, so publishing faster gains nothing.
   config.max_fps = 120;
   config.keepalive_after = std::chrono::milliseconds(500);
