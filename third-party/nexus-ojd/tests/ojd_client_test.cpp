@@ -479,6 +479,27 @@ class FakeEndpoint {
   void set_no_control_scope(bool value) { omit_control_ = value; }
   std::size_t frames_received() const { return frames_.load(); }
   bool saw_keepalive() const { return keepalive_.load(); }
+  bool send_reply(const std::string &line) {
+    const int fd = client_fd_.load();
+    if (fd < 0) {
+      return false;
+    }
+
+    const std::string payload = line + "\n";
+    std::size_t offset = 0;
+    while (offset < payload.size()) {
+      const auto sent = ::send(fd, payload.data() + offset, payload.size() - offset,
+                               MSG_NOSIGNAL);
+      if (sent < 0 && errno == EINTR) {
+        continue;
+      }
+      if (sent <= 0) {
+        return false;
+      }
+      offset += static_cast<std::size_t>(sent);
+    }
+    return true;
+  }
 
   void stop() {
     stop_ = true;
@@ -541,7 +562,9 @@ class FakeEndpoint {
       if (client < 0) {
         continue;
       }
+      client_fd_ = client;
       handle(client);
+      client_fd_ = -1;
       ::close(client);
     }
   }
@@ -596,6 +619,7 @@ class FakeEndpoint {
   bool omit_control_ = false;
   int listen_fd_ = -1;
   std::thread thread_;
+  std::atomic<int> client_fd_{-1};
   std::atomic<bool> stop_{false};
   std::atomic<std::size_t> frames_{0};
   std::atomic<bool> keepalive_{false};
@@ -766,6 +790,59 @@ void test_pad_session_round_trip() {
   pool.release_all();
 }
 
+void test_pad_session_forwards_rumble_commands() {
+  FakeEndpoint endpoint;
+  check(endpoint.start(), "endpoint starts");
+
+  std::mutex rumble_mutex;
+  std::vector<std::pair<int, RumbleCommand>> commands;
+  SessionConfig config;
+  config.socket_path = endpoint.path();
+  config.token = "t";
+  config.token_name = "n";
+  config.on_rumble = [&rumble_mutex, &commands](int slot, const RumbleCommand &command) {
+    std::lock_guard lock(rumble_mutex);
+    commands.emplace_back(slot, command);
+  };
+
+  PadPool pool(config);
+  check(pool.update(2, GamepadState{}), "pad session starts");
+  check(endpoint.send_reply(
+            R"({"kind":"RumbleCommand","type":"SetRumble","intensities":{"lowFrequency":1234,"highFrequency":5678,"leftTrigger":9012,"rightTrigger":3456}})"),
+        "set-rumble reply sent");
+  check(endpoint.send_reply(R"({"kind":"RumbleCommand","type":"StopRumble"})"),
+        "stop-rumble reply sent");
+
+  for (int i = 0; i < 100; ++i) {
+    {
+      std::lock_guard lock(rumble_mutex);
+      if (commands.size() == 2) {
+        break;
+      }
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+
+  {
+    std::lock_guard lock(rumble_mutex);
+    check_eq(commands.size(), std::size_t{2}, "both rumble commands forwarded");
+    if (commands.size() == 2) {
+      check_eq(commands[0].first, 2, "rumble callback carries the pad slot");
+      check(commands[0].second.set, "SetRumble callback is active");
+      check_eq(commands[0].second.low_frequency, std::uint16_t{1234},
+               "low-frequency intensity forwarded");
+      check_eq(commands[0].second.high_frequency, std::uint16_t{5678},
+               "high-frequency intensity forwarded");
+      check_eq(commands[0].second.left_trigger, std::uint16_t{9012},
+               "left-trigger intensity forwarded");
+      check_eq(commands[0].second.right_trigger, std::uint16_t{3456},
+               "right-trigger intensity forwarded");
+      check(!commands[1].second.set, "StopRumble callback is inactive");
+    }
+  }
+  pool.release_all();
+}
+
 }  // namespace
 
 #define RUN(fn) do { \
@@ -808,6 +885,7 @@ int main() {
   RUN(test_handshake_feed_refused);
   RUN(test_connect_missing_socket);
   RUN(test_pad_session_round_trip);
+  RUN(test_pad_session_forwards_rumble_commands);
 
   if (g_failures == 0) {
     std::cout << "All OJD client tests passed.\n";

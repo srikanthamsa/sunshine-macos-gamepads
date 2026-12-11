@@ -91,6 +91,8 @@ class PadSession {
   GamepadState published_{};
   bool has_pending_ = false;
   bool stop_requested_ = false;
+  bool rumble_paused_ = false;
+  bool rumble_reading_ = false;
   bool running_ = false;
   ConnectError last_error_ = ConnectError::none;
   int reconnect_count_ = 0;

@@ -106,14 +106,14 @@ as `FeedSession`, as a `RumbleCommand` line:
 ```
 
 `PadSession` runs a reader thread for these and calls `SessionConfig::on_rumble`
-with the slot. `sunshine_adapter.cpp` raises
-`platf::gamepad_feedback_msg_t::make_rumble` onto Sunshine's feedback queue,
-which is the same path a physical controller uses, so rumble returns to the
-Moonlight client with no extra protocol work.
+with the slot. The Sunshine adapter keeps a per-slot route to the feedback queue
+and client-relative gamepad index supplied at allocation; rebinding replaces
+that route, and freeing the pad removes it. It raises both main-motor and
+trigger-motor feedback messages onto Sunshine's normal queue, returning rumble
+to the correct Moonlight client and controller.
 
-Intensities are 0..65535 on both sides, so there is no rescaling. `StopRumble`,
-and a `SetRumble` with both main motors at zero, are forwarded as a zero rumble
-so the motors stop.
+Intensities are 0..65535 on both sides, so there is no rescaling. `StopRumble`
+is forwarded as zero intensity for all four motors so they stop.
 
 **Getting a game to produce rumble at all** depends on the game, not on this
 bridge: macOS delivers rumble to the virtual pad only when the application writes
@@ -127,7 +127,7 @@ a HID output report. Two practical notes from testing:
 
 ## Test status
 
-`tests/ojd_client_test.cpp` — 30 checks, all passing:
+`tests/ojd_client_test.cpp` — unit suite, all passing:
 
 - SHA-256 and HMAC-SHA256 against RFC 6234 / RFC 4231 vectors
 - Message rendering, JSON escaping, locale-independent number formatting
