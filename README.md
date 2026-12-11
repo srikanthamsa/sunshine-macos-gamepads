@@ -1,34 +1,40 @@
 <div align="center">
 
-# Sunshine — virtual gamepads on macOS
+# Sunshine macOS Virtual Gamepads with OpenJoystickDriver
 
-**The Sunshine fork that makes controllers work on a Mac host: friends join over Moonlight with any
-Bluetooth or USB pad, and the game sees a real HID gamepad — no paid license, no SIP changes.**
+**Add virtual gamepad support to a Sunshine macOS host. Moonlight clients can send controller input to games on the
+Mac through OpenJoystickDriver (OJD), without disabling SIP or purchasing Virtual HID Broker.**
 
 ![macOS](https://img.shields.io/badge/macOS%2014.2%2B-arm64%20%7C%20x86__64-000000?logo=apple&logoColor=white)
 ![Pads](https://img.shields.io/badge/virtual%20pads-up%20to%204-18b87b)
 ![SIP](https://img.shields.io/badge/SIP-stays%20enabled-18b87b)
-![Backend](https://img.shields.io/badge/backend-OpenJoystickDriver-8A2BE2)
+![OJD API](https://img.shields.io/badge/OJD%20API-v1alpha2-orange)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
 
 [**Setup**](#setup) · [**How it works**](#how-it-works) · [**What works**](#what-works) ·
-[**Building**](#building-from-source) · [**Troubleshooting**](#troubleshooting) · [**Why not SIP**](#why-not-just-disable-sip)
+[**OJD compatibility**](#ojd-version-compatibility) · [**Building**](#building-from-source) ·
+[**Troubleshooting**](#troubleshooting) · [**Why not SIP**](#why-not-just-disable-sip)
 
 <img src="docs/images/hero.png" alt="Moonlight client to Sunshine to the nexus-ojd bridge to OpenJoystickDriver to macOS HID" width="100%">
 
 </div>
 
 > [!NOTE]
-> This is a fork of [LizardByte/Sunshine](https://github.com/LizardByte/Sunshine), the self-hosted game stream
+> This is a fork of [Sunshine](https://github.com/SunshineStream/Sunshine), the self-hosted game stream
 > host for Moonlight. Upstream does the hard part: capture, encode, transport, input parsing and the whole Moonlight
-> protocol. This fork adds one thing — a macOS gamepad backend — and touches nine files to do it. It is meant to go
-> upstream once the dependency question is settled.
+> protocol. This fork adds an OpenJoystickDriver-backed macOS virtual gamepad backend.
 
 > [!IMPORTANT]
 > **Upstream says gamepads do not work on macOS, and that is accurate.** The [feature
 > matrix](https://docs.lizardbyte.dev/projects/sunshine/latest/) lists every emulated controller as unsupported on
 > macOS. This fork changes that, but it depends on a third-party app being installed and configured. Read
 > [Setup](#setup) before expecting controllers to appear.
+
+> [!WARNING]
+> **OJD compatibility is limited to alpha v2.** This bridge speaks endpoint API
+> `openjoystickdriver/v1alpha2` and was verified with OpenJoystickDriver `0.6.0-alpha.2`. OJD 0.7.0 and newer use
+> `v1alpha5` and are not compatible until this fork implements support for the newer endpoint protocol. See
+> [OJD version compatibility](#ojd-version-compatibility).
 
 ## The problem
 
@@ -50,7 +56,7 @@ This fork is the free route. It found that the entitlement is not the only varia
 
 ## How it works
 
-[OpenJoystickDriver](https://github.com/xsyetopz/OpenJoystickDriver) is a separately signed, notarized macOS app
+[OpenJoystickDriver](https://gitlab.com/xte/openjoystickdriver/OpenJoystickDriver) is a separately signed, notarized macOS app
 that already holds the entitlement, and it exposes a documented local-socket API. Sunshine does not need to create
 HID devices — it needs a program that can. So the fork drives OJD's endpoint instead.
 
@@ -65,9 +71,9 @@ Sunshine  ── platf::gamepad_update ──▶  nexus-ojd  ──▶  OpenJoys
    video stream                                                        ──▶  the game
 ```
 
-The bridge lives in [`third-party/nexus-ojd`](third-party/nexus-ojd) — 25 files, no third-party dependencies. It
-batches Sunshine's input rate down to a bounded publish rate, sends keep-alives so OJD's two-second idle timeout
-never fires, and reconnects with backoff if OJD restarts.
+The bridge lives in [`third-party/nexus-ojd`](third-party/nexus-ojd). It batches Sunshine's input rate down to a
+bounded publish rate, sends keep-alives so OJD's idle timeout does not fire, and can reconnect if OJD restarts.
+The selected `GameControllerCompatible` persona exposes the virtual pad to macOS as a game controller.
 
 ## Setup
 
@@ -75,9 +81,10 @@ Requires macOS 14.2+, an Apple silicon or Intel Mac, and a Moonlight client.
 
 ### 1. Install OpenJoystickDriver
 
-Download the macOS DMG from the
-[latest release](https://github.com/xsyetopz/OpenJoystickDriver/releases), drag **OpenJoystickDriver.app** into
-Applications, and open it.
+Install the OpenJoystickDriver **0.6.0-alpha.2** build compatible with this bridge. OJD has moved to GitLab; check
+the [OJD release page](https://gitlab.com/xte/openjoystickdriver/OpenJoystickDriver/-/releases), and do not
+install 0.7.0 or newer for this integration until its API support is updated. See
+[OJD version compatibility](#ojd-version-compatibility).
 
 ```sh
 open /Applications/OpenJoystickDriver.app
@@ -140,10 +147,22 @@ Bluetooth Xbox controller:
 | Input reaches the game | ✅ confirmed by reading back HID element values |
 | Pad visible to the OS | ✅ `Xbox Adaptive Controller · 045e:0b0c` |
 | Up to 4 pads simultaneously | ✅ verified 4/4 created, enumerated and torn down |
-| Reconnect after OJD restarts | ✅ automatic, backoff 250 ms → 5 s |
+| Reconnect after OJD restarts | ✅ implemented with backoff (live restart testing is not documented) |
 | SIP / AMFI | ✅ untouched — `csrutil status` stays `enabled` |
 | 4 *concurrent* Moonlight clients | ⚠️ designed for it, not yet exercised |
-| Rumble | ⚠️ parsed but deliberately not wired up — see [Limits](#limits) |
+| Rumble | ✅ forwarding for main motors, trigger motors, and stop commands; regression-tested with a fake endpoint |
+
+### OJD version compatibility
+
+This fork currently sends only `openjoystickdriver/v1alpha2`; the compatible OJD build tested here is
+**0.6.0-alpha.2**. OJD **0.7.0+** uses `openjoystickdriver/v1alpha5`, so the current bridge will not connect to those
+newer releases. The bridge needs an implementation of the newer endpoint protocol before upgrading OJD; version
+negotiation alone is not sufficient. The upstream
+[0.7.0 changelog](https://gitlab.com/xte/openjoystickdriver/OpenJoystickDriver/-/blob/main/CHANGELOG.md) describes
+the protocol-version change.
+
+The version change is separate from the controller mapping: `GameControllerCompatible` input behavior is not a
+promise of compatibility with the newer endpoint API.
 
 ## Verify it works
 
@@ -168,7 +187,7 @@ Requires an Apple silicon or Intel Mac, macOS 14.2+, Xcode command line tools an
 ```sh
 brew install cmake ninja boost ffmpeg opus nlohmann-json miniupnpc icu4c
 
-git clone --recursive https://github.com/srikanthamsa/sunshine-macos-gamepads.git
+git clone --recursive https://github.com/LuisSDI/sunshine-macos-gamepads.git
 cd sunshine-macos-gamepads
 
 # build-deps must be on a *tagged* commit, or FFmpeg resolves to a release that does not exist.
@@ -266,23 +285,20 @@ cmake -S . -B build && cmake --build build
 ./build/ojd_client_test
 ```
 
-30 checks: hashing against RFC 6234 / RFC 4231 vectors, JSON rendering, strict reply parsing, button and axis
-mapping, and a full handshake against a fake endpoint.
+The suite covers hashing, JSON rendering, reply parsing, button and axis mapping, handshake behavior, and rumble
+forwarding against a fake endpoint.
 
-## Differences from upstream
+## macOS gamepad changes
 
-Nine files changed, ~150 lines:
+This fork adds a macOS virtual gamepad path for Moonlight controller input. Key areas include:
 
 ```
-third-party/nexus-ojd/                    the OJD endpoint client (25 files, no dependencies)
-src/platform/virtualhid_input.cpp         route gamepad calls to OJD when configured
-src/input.cpp                             probe_gamepads() recognises the OJD backend
-src/config.{h,cpp}                        ojd_socket_path, ojd_token; token redacted in logs
-cmake/compile_definitions/macos.cmake     build the component
-CMakeLists.txt                            fork version
-src_assets/.../Home.vue                   suppress the libvirtualhid warning when OJD is active
-src_assets/.../Inputs.vue                 config UI for the two new options
-src_assets/.../locale/en.json             strings
+third-party/nexus-ojd/                    OJD endpoint client, input mapping, and rumble routing
+src/platform/virtualhid_input.cpp         route controller state and feedback to OJD/Sunshine
+src/input.cpp                             recognise the configured OJD gamepad backend
+src/config.{h,cpp}                        socket/token settings; redact the token from logs
+cmake/ and CMakeLists.txt                 build integration for the OJD client
+src_assets/.../Inputs.vue                 Web UI for OJD settings
 ```
 
 Upstream's `gamepad_driver` policy, the ViGEmBus path and the libvirtualhid path are untouched. Without OJD
@@ -301,23 +317,22 @@ configured, behaviour is identical to upstream.
 | Pad appears, then vanishes after ~2 s | OJD's feed idle timeout. The bridge sends keep-alives; if it persists, the client stopped sending frames — check the Moonlight connection. |
 | Works, then stops after a reboot | The socket path is under `$TMPDIR` and changed. Re-read `ojd --json access status` and update `ojd_socket_path`. |
 | Config page saves lose the OJD settings | Fixed in this fork, but on older builds the UI's save rewrites the whole file. Re-add both keys by hand. |
-| Rumble does nothing | Not wired up. See below. |
+| Rumble does nothing | The game must send a HID rumble report to the virtual pad. Check that the OJD version is compatible and that the rumble callback is reaching Sunshine. |
+| OJD reports an unsupported API version | This bridge only supports `openjoystickdriver/v1alpha2`; use OJD 0.6.0-alpha.2 until newer API support is added. |
 | Pads stop working after rebuilding Sunshine | macOS TCC keys screen-recording grants by bundle ID *plus* signing identity. An ad-hoc rebuild looks like a new app. `tccutil reset ScreenCapture`, then re-grant. |
 
 ## Limits
 
-- **Rumble is disabled.** The client parses OJD's `RumbleCommand` correctly, but wiring it into Sunshine is unsafe
-  with multiple viewers: Sunshine has one feedback queue per Moonlight session while these pads are process-global,
-  so the bridge cannot tell which session owns a pad and would route one player's rumble to another. Fixing it
-  needs session identity plumbed through the platform input entry points.
+- **OJD API version is pinned to alpha v2.** This integration sends `openjoystickdriver/v1alpha2` and is verified
+  with OJD `0.6.0-alpha.2`. Newer OJD releases use `v1alpha5`; update the endpoint client before upgrading.
+- **Rumble forwarding is implemented.** Main motors, trigger motors, and stop commands are routed back through the
+  correct Sunshine feedback queue. Unit tests cover the fake-endpoint flow; full Sunshine/OJD hardware validation
+  is still needed. Games must also emit rumble output reports.
 - **Four pads maximum.** OJD serves 4 virtual gamepads per endpoint client. For a 5-player session, one player uses a
   controller attached to the host.
 - **No motion, touchpad or battery.** OJD chooses the virtual device profile; Sunshine's controller arrival metadata
   is not forwarded.
-- **`SDLCompatible` persona only.** The `Generic` profile's HID descriptor is input-only, so rumble could never work
-  there.
-- **OJD is pre-release alpha.** Its endpoint `apiVersion` changed once already between alpha releases. All protocol
-  strings live in `protocol.hpp` so an upstream bump stays contained.
+- **`GameControllerCompatible` persona only.** The current integration does not expose a choice of OJD persona.
 - **Concurrent clients are unproven.** Four pads work; four simultaneous Moonlight sessions have not been exercised.
 
 ## Why not just disable SIP?
@@ -338,7 +353,7 @@ Driving OJD's documented endpoint avoids all of it. `csrutil status` stays `enab
 ## Credits
 
 - **[LizardByte/Sunshine](https://github.com/LizardByte/Sunshine)** — the host this forks. GPL-3.0.
-- **[xsyetopz/OpenJoystickDriver](https://github.com/xsyetopz/OpenJoystickDriver)** — the notarized virtual-HID
+- **[OpenJoystickDriver](https://gitlab.com/xte/openjoystickdriver/OpenJoystickDriver)** — the notarized virtual-HID
   broker and its endpoint SDK.
 - **[moonlight-stream](https://github.com/moonlight-stream)** — the client protocol, and Moonlight for iOS.
 
@@ -350,10 +365,8 @@ engineer: [COLLABORATION.md](third-party/nexus-ojd/COLLABORATION.md) and
 
 GPL-3.0-or-later, inherited from Sunshine. The `third-party/nexus-ojd` component is distributed under the same terms.
 
-OpenJoystickDriver is licensed separately under
-[PolyForm Noncommercial 1.0.0](https://github.com/xsyetopz/OpenJoystickDriver/blob/main/LICENSE). This fork talks to
-it over its documented local API and does not include its source. Noncommercial use is covered; commercial use needs
-a license from OJD's author.
+OpenJoystickDriver is licensed separately; check the terms for the specific compatible release. This fork talks to it
+over its documented local API and does not include its source.
 
 *Sunshine* is a LizardByte project. This fork is not affiliated with or endorsed by LizardByte. No paid license, no
 Apple developer account and no OJD license are distributed here.
